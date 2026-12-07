@@ -2410,11 +2410,17 @@
       `).join('');
 
       list.forEach((p, idx) => {
-        const box = document.getElementById(`qrBox_${idx}`);
-        if (box && typeof QRCode !== 'undefined') {
-          new QRCode(box, { text: p.idBarcode, width: 68, height: 68 });
-        }
-      });
+  const box = document.getElementById(`qrBox_${idx}`);
+  const qrValue = String(p.idBarcode || p.nip || p.id || p.nama || '').trim();
+  if (box && typeof QRCode !== 'undefined' && qrValue) {
+    box.innerHTML = '';
+    new QRCode(box, {
+      text: qrValue,
+      width: 68,
+      height: 68
+    });
+  }
+});
     }
 
     // ================= LAPORAN REKAP =================
