@@ -6,6 +6,7 @@
   <title>Sistem Absensi ASN — Biro Umum Setda Provinsi NTT</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     @page {
       size: A4 portrait;
@@ -16,11 +17,26 @@
       body * {
         visibility: hidden !important;
       }
-      #officialReportSheet,
-      #officialReportSheet * {
+      body.printing-qr #qrPrintSheet,
+      body.printing-qr #qrPrintSheet * {
         visibility: visible !important;
       }
-      #officialReportSheet {
+      body.printing-qr #qrPrintSheet {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+        background: #ffffff !important;
+      }
+      body:not(.printing-qr) #officialReportSheet,
+      body:not(.printing-qr) #officialReportSheet * {
+        visibility: visible !important;
+      }
+      body:not(.printing-qr) #officialReportSheet {
         position: absolute !important;
         left: 0 !important;
         top: 0 !important;
@@ -39,7 +55,8 @@
       }
       tr,
       .sign-block,
-      .summary-box {
+      .summary-box,
+      .qr-card-item {
         page-break-inside: avoid;
         break-inside: avoid;
       }
@@ -128,6 +145,10 @@
           <button type="button" data-tab="pegawai" onclick="switchTab('pegawai')"
             class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 text-left">
             <span>👥</span><span>Data Pegawai</span>
+          </button>
+          <button type="button" data-tab="qrcode" onclick="switchTab('qrcode')"
+            class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 text-left">
+            <span>🔳</span><span>QR Code Pegawai</span>
           </button>
           <button type="button" data-tab="rekap" onclick="switchTab('rekap')"
             class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 text-left">
@@ -443,7 +464,78 @@
         </div>
       </section>
 
-      <!-- TAB 6: LAPORAN REKAP RESMI (PORTRAIT, TANPA PARAF HIRARKI) -->
+      <!-- TAB 6: GENERATE & CETAK QR CODE PEGAWAI -->
+      <section id="tab-qrcode" class="tab-panel hidden space-y-4">
+        <div class="no-print bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">Generate &amp; Cetak QR Code Pegawai</h2>
+              <p class="text-xs text-slate-500">Buat QR code berbasis NIP pegawai (kompatibel dengan scanner kamera &amp; barcode)</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="refreshDashboard()"
+                class="rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3.5 py-2 border border-slate-200">
+                Muat Ulang Pegawai
+              </button>
+              <button type="button" onclick="printQrCards()"
+                class="rounded-xl bg-[#0066AE] hover:bg-blue-800 text-white text-xs font-semibold px-4 py-2">
+                🖨️ Cetak Kartu QR
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Pilih Pegawai (Single / Preview)</label>
+              <select id="qrSingleSelect" onchange="renderQrCardsGrid()"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                <option value="ALL">Semua Pegawai Sesuai Filter</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Filter Bagian</label>
+              <select id="qrBagianFilter" onchange="renderQrCardsGrid()"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                <option value="ALL">Semua Bagian</option>
+                <option value="Bagian Tata Usaha">Bagian Tata Usaha</option>
+                <option value="Bagian Rumah Tangga">Bagian Rumah Tangga</option>
+                <option value="Bagian Keuangan">Bagian Keuangan</option>
+                <option value="None">None</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Keterangan Apel</label>
+              <select id="qrApelFilter" onchange="renderQrCardsGrid()"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 bg-white">
+                <option value="ALL">Semua</option>
+                <option value="Wajib Apel">Wajib Apel</option>
+                <option value="Tidak Wajib Apel">Tidak Wajib Apel</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Cari NIP / Nama</label>
+              <input id="qrSearchInput" type="text" oninput="renderQrCardsGrid()" placeholder="Ketik NIP atau nama..."
+                class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+
+          <div id="qrCountInfo" class="text-xs text-slate-500">Menampilkan 0 kartu QR code.</div>
+        </div>
+
+        <div id="qrPrintSheet" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
+          <div class="text-center pb-3 mb-4 border-b border-slate-200">
+            <div class="text-xs font-bold uppercase tracking-wider text-[#0066AE]">
+              Pemerintah Provinsi Nusa Tenggara Timur
+            </div>
+            <h3 class="text-sm sm:text-base font-extrabold uppercase text-slate-900">
+              Kartu QR Code Absensi ASN — Biro Umum Setda Provinsi NTT
+            </h3>
+          </div>
+          <div id="qrCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- TAB 7: LAPORAN REKAP RESMI (PORTRAIT, TANPA PARAF HIRARKI) -->
       <section id="tab-rekap" class="tab-panel hidden space-y-4">
         <div class="no-print bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
           <div class="flex flex-wrap items-end gap-3">
@@ -598,7 +690,7 @@
         </div>
       </section>
 
-      <!-- TAB 7: PENGATURAN -->
+      <!-- TAB 8: PENGATURAN -->
       <section id="tab-pengaturan" class="tab-panel hidden space-y-4 max-w-2xl">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
           <h2 class="text-base font-extrabold text-slate-900">Pengaturan Jam &amp; Batas Telat (WITA)</h2>
@@ -781,6 +873,10 @@
           ? 'nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#0066AE] text-white text-left'
           : 'nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800 text-left';
       });
+
+      if (tabName === 'qrcode') {
+        renderQrCardsGrid();
+      }
     }
 
     async function refreshDashboard() {
@@ -835,7 +931,13 @@
 
         renderBagianGrid(data.byBagian || []);
         populateManualEmployeeSelect(appState.employees);
+        populateQrEmployeeSelect(appState.employees);
         renderEmployeeTable();
+
+        const qrTabActive = !document.getElementById('tab-qrcode')?.classList.contains('hidden');
+        if (qrTabActive) {
+          renderQrCardsGrid();
+        }
       } catch (err) {
         console.error(err);
       } finally {
@@ -911,6 +1013,122 @@
       sel.innerHTML = employees.map(emp =>
         `<option value="${escapeHtml(emp.nip)}">${escapeHtml(emp.nama)} (${escapeHtml(emp.nip)}) — ${escapeHtml(emp.statusApel)}</option>`
       ).join('');
+    }
+
+    function populateQrEmployeeSelect(employees) {
+      const sel = document.getElementById('qrSingleSelect');
+      if (!sel) return;
+      const prevVal = sel.value || 'ALL';
+      const options = ['<option value="ALL">Semua Pegawai Sesuai Filter</option>'].concat(
+        (employees || []).map(emp =>
+          `<option value="${escapeHtml(emp.nip)}">${escapeHtml(emp.nama)} (${escapeHtml(emp.nip)})</option>`
+        )
+      );
+      sel.innerHTML = options.join('');
+      if ([...sel.options].some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+      }
+    }
+
+    function renderQrCardsGrid() {
+      const grid = document.getElementById('qrCardsGrid');
+      const info = document.getElementById('qrCountInfo');
+      if (!grid) return;
+
+      const selectedNip = document.getElementById('qrSingleSelect')?.value || 'ALL';
+      const bagianFilter = document.getElementById('qrBagianFilter')?.value || 'ALL';
+      const apelFilter = document.getElementById('qrApelFilter')?.value || 'ALL';
+      const q = (document.getElementById('qrSearchInput')?.value || '').trim().toLowerCase();
+
+      const list = (appState.employees || []).filter(emp => {
+        if (selectedNip !== 'ALL' && String(emp.nip) !== selectedNip) return false;
+        if (bagianFilter !== 'ALL' && emp.bagian !== bagianFilter) return false;
+        if (apelFilter !== 'ALL' && emp.statusApel !== apelFilter) return false;
+        if (q) {
+          const hitNip = String(emp.nip || '').toLowerCase().indexOf(q) !== -1;
+          const hitNama = String(emp.nama || '').toLowerCase().indexOf(q) !== -1;
+          const hitBag = String(emp.bagian || '').toLowerCase().indexOf(q) !== -1;
+          if (!hitNip && !hitNama && !hitBag) return false;
+        }
+        return true;
+      });
+
+      if (info) {
+        info.textContent = `Menampilkan ${list.length} kartu QR code pegawai.`;
+      }
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-slate-500">Tidak ada data pegawai untuk dibuatkan QR code.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((emp, idx) => `
+        <div class="qr-card-item rounded-2xl border border-slate-300 bg-white p-4 flex flex-col items-center text-center space-y-2.5">
+          <div class="w-full flex items-center justify-between gap-2 text-[10px]">
+            <span class="font-bold uppercase text-slate-500 truncate">${escapeHtml(emp.bagian)}</span>
+            <span class="px-2 py-0.5 rounded-full font-bold shrink-0 ${
+              emp.statusApel === 'Tidak Wajib Apel'
+                ? 'bg-amber-100 text-amber-800'
+                : 'bg-sky-100 text-[#0066AE]'
+            }">${escapeHtml(emp.statusApel)}</span>
+          </div>
+          <div id="qr-canvas-${idx}" class="p-2 bg-white border border-slate-200 rounded-xl flex items-center justify-center min-h-[144px] min-w-[144px]"></div>
+          <div class="w-full">
+            <div class="text-xs font-extrabold text-slate-900 leading-snug">${escapeHtml(emp.nama)}</div>
+            <div class="text-[11px] font-mono text-slate-600 mt-0.5">${escapeHtml(emp.nip)}</div>
+          </div>
+          <button type="button" onclick="downloadQrPng(${idx}, '${escapeHtml(emp.nip)}')"
+            class="no-print rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold px-3 py-1 transition">
+            Unduh QR (.png)
+          </button>
+        </div>
+      `).join('');
+
+      list.forEach((emp, idx) => {
+        const container = document.getElementById(`qr-canvas-${idx}`);
+        if (!container) return;
+        container.innerHTML = '';
+        const qrText = String(emp.nip || emp.nama || '').trim();
+        if (window.QRCode && qrText) {
+          new QRCode(container, {
+            text: qrText,
+            width: 128,
+            height: 128,
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } else {
+          container.textContent = qrText || '-';
+        }
+      });
+    }
+
+    function downloadQrPng(idx, nip) {
+      const container = document.getElementById(`qr-canvas-${idx}`);
+      if (!container) return;
+      const canvas = container.querySelector('canvas');
+      const img = container.querySelector('img');
+      let dataUrl = '';
+      if (canvas) {
+        dataUrl = canvas.toDataURL('image/png');
+      } else if (img && img.src) {
+        dataUrl = img.src;
+      }
+      if (!dataUrl) return;
+
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `QR_${String(nip || idx + 1).replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function printQrCards() {
+      document.body.classList.add('printing-qr');
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove('printing-qr');
+      }, 400);
     }
 
     function renderEmployeeTable() {
@@ -1132,6 +1350,7 @@
     }
 
     function printReportPortrait() {
+      document.body.classList.remove('printing-qr');
       window.print();
     }
 
